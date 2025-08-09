@@ -1,0 +1,95 @@
+local RunS=game:GetService("RunService")
+local WS=game:GetService("Workspace")
+local TS={}
+local Conns={}
+local Id=0
+
+local function GenCode(n)
+	local c="qwertyuiopaQWERTYUIOPA1234567890"
+	local s=""
+	for i=1,math.random(1,10)*n/(2+math.random(1,5)) do
+		s=s..c:sub(math.random(#c),math.random(#c))
+	end
+	return s
+end
+
+local function NewConn(p1,p2,cb)
+	Id+=1
+	local conn=newproxy(true)
+	local mt=getmetatable(conn)
+	mt.__index={
+		Part1=p1,
+		Part2=p2,
+		Callback=cb,
+		Enabled=true,
+		Disconnect=function(self)
+			self.Enabled=false
+			Conns[self._id]=nil
+		end,
+		_id=Id,
+		Code=GenCode(Id),
+	}
+	Conns[Id]=conn
+
+	local params = OverlapParams.new()
+	params.FilterDescendantsInstances={p1.Parent,p2.Parent}
+	params.FilterType=Enum.RaycastFilterType.Blacklist
+
+	local lastTouch=false
+
+	local hb
+	hb=RunS.Heartbeat:Connect(function()
+		if not conn.Enabled or not p1 or not p1.Parent or not p2 or not p2.Parent then
+			hb:Disconnect()
+			Conns[Id]=nil
+			return
+		end
+		local parts=WS:GetPartsInPart(p1,params)
+		local touching=false
+		for _,part in pairs(parts) do
+			if part:IsDescendantOf(p2.Parent) then
+				touching=true
+				break
+			end
+		end
+		if touching and not lastTouch then
+			task.spawn(cb,p1,p2)
+		end
+		lastTouch=touching
+	end)
+
+	return conn
+end
+
+function TS:CreateConnection(p1,p2,cb)
+	assert(typeof(p1)=="Instance" and p1:IsA("BasePart"),"p1 BasePart")
+	assert(typeof(p2)=="Instance" and p2:IsA("BasePart"),"p2 BasePart")
+	assert(type(cb)=="function","cb function")
+	return NewConn(p1,p2,cb)
+end
+
+function TS:GetConnections()
+	local t={}
+	for _,v in pairs(Conns) do
+		table.insert(t,v)
+	end
+	return t
+end
+
+function TS:EditConnection(conn,newcb)
+	if Conns[conn._id]==conn and type(newcb)=="function" then
+		conn.Callback=newcb
+		return true
+	end
+	return false
+end
+
+function TS:DeleteConnection(conn)
+	if Conns[conn._id]==conn then
+		conn:Disconnect()
+		return true
+	end
+	return false
+end
+
+return TS
